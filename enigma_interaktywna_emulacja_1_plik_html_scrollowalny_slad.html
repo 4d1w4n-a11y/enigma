@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Enigma – emulacja użytkownika (HTML5, 1 plik)</title>
+<style>
+  :root{
+    --bg:#1e1e1e; --panel:#2a2a2a; --edge:#111; --accent:#d2b48c; --light-off:#3b3b3b; --light-on:#ffd54a; --key:#3c3c3c; --key-text:#eee; --key-press:#575757; --okno:#111; --wood:#6b4f30; --wood2:#8b6a3e;
+    --round:14px;
+  }
+  html,body{height:100%;margin:0;background:radial-gradient(ellipse at top,#2b2b2b,#151515 60%);font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Arial,Helvetica,sans-serif;color:#e7e7e7}
+  .wrap{max-width:980px;margin:24px auto;padding:16px}
+  header{display:flex;gap:12px;align-items:center;margin-bottom:12px}
+  .badge{background:linear-gradient(135deg,var(--wood2),var(--wood));color:#fff;padding:6px 10px;border-radius:999px;font-weight:600;letter-spacing:.3px;box-shadow:0 1px 0 #0004}
+  h1{font-size:1.25rem;margin:0 0 0 auto;opacity:.9}
+  .cabinet{background:linear-gradient(180deg,var(--wood2),var(--wood));padding:14px;border-radius:18px;box-shadow:0 10px 30px #0009,inset 0 0 0 2px #0005}
+  .machine{background:linear-gradient(180deg,#303030,#1f1f1f);border-radius:16px;padding:16px;box-shadow:inset 0 0 0 2px #0006, inset 0 10px 40px #000a}
+
+  /* top strip like cables */
+  .cables{display:flex;justify-content:space-between;align-items:center;margin:4px 6px 14px 6px}
+  .plug{width:42px;height:14px;background:#222;border-radius:8px;box-shadow:inset 0 -1px 2px #0007,0 2px 3px #0007}
+  .plate{font-family:monospace;font-size:.8rem;background:#222;color:#bbb;padding:2px 8px;border-radius:6px;box-shadow:inset 0 0 0 1px #0008}
+  .plate small{opacity:.8}
+
+  /* controls */
+  .controls{display:grid;grid-template-columns:1.2fr 1fr;gap:12px}
+  .group{background:#262626;border-radius:12px;padding:12px;box-shadow:inset 0 0 0 1px #0008}
+  .group h3{margin:0 0 8px;font-size:.95rem;color:#ffdca6}
+  label{font-size:.9rem;margin-right:6px}
+  select,input[type="text"]{background:#141414;color:#eee;border:1px solid #000;outline:none;border-radius:10px;padding:8px 10px;font-weight:600}
+  select:focus,input[type="text"]:focus{box-shadow:0 0 0 2px #ffd54a55}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
+  .btn{background:#3a3a3a;border:1px solid #000;border-radius:12px;padding:8px 12px;color:#eee;cursor:pointer;font-weight:700}
+  .btn:hover{filter:brightness(1.05)}
+  .btn:active{transform:translateY(1px)}
+
+  /* rotor windows */
+  .windows{display:flex;gap:10px}
+  .window{background:#0f0f0f;border-radius:10px;padding:10px 12px;box-shadow:inset 0 0 0 2px #000;display:grid;place-items:center}
+  .window select{font-size:1.2rem;letter-spacing:1px}
+
+  /* lampboard */
+  .lampboard,.keyboard{display:grid;grid-template-columns:repeat(9,1fr);gap:10px;justify-items:center}
+  .lamp{width:38px;height:38px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#555,#2a2a2a);box-shadow:inset 0 -4px 10px #000a, inset 0 0 0 2px #000;display:grid;place-items:center;font-weight:800;color:#cfcfcf;letter-spacing:.3px}
+  .lamp.lit{background:radial-gradient(circle at 35% 30%,var(--light-on),#f1bd34 60%,#7a5a00 100%);color:#2b1b00;text-shadow:0 0 6px #fff8}
+
+  /* keyboard */
+  .key{width:48px;height:48px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#6a6a6a,#3d3d3d 60%,#222 100%);border:2px solid #000;color:var(--key-text);display:grid;place-items:center;font-weight:800;cursor:pointer;user-select:none;box-shadow:0 4px 0 #0007, inset 0 0 4px #000;}
+  .key:active,.key.down{transform:translateY(2px);box-shadow:0 2px 0 #0007,inset 0 0 4px #000;background:radial-gradient(circle at 35% 30%,#7c7c7c,#4d4d4d 60%,#222 100%)}
+  .row-spacer{grid-column:1 / -1;height:6px}
+
+  /* trace */
+  .trace{font-family:ui-monospace,Menlo,Consolas,monospace;background:#111;border-radius:10px;padding:10px;min-height:64px;max-height:200px;overflow:auto;white-space:pre-wrap;word-break:break-word}
+  .muted{opacity:.7}
+
+  footer{margin-top:12px;opacity:.8;font-size:.9rem}
+  .note{font-size:.85rem;opacity:.85}
+  .layout{display:grid;grid-template-columns:1fr;gap:12px}
+  @media (min-width:860px){
+    .layout{grid-template-columns:1fr 1fr}
+  }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="badge">ENIGMA &nbsp;•&nbsp; ADIGMA</div>
+      <h1>Obsługa jak w oryginale: ustaw wirniki i naciskaj klawisze – zapala się odpowiednia lampka</h1>
+    </header>
+
+    <div class="cabinet">
+      <div class="machine" role="application" aria-label="Emulator Enigma">
+        <div class="cables">
+          <div class="plug"></div>
+          <div class="plate">A 6375 &nbsp; <small>1937</small></div>
+          <div class="plug"></div>
+        </div>
+
+        <!-- Kontrolki i okienka wirników -->
+        <div class="controls">
+          <div class="group">
+            <h3>Ustawienia wirników</h3>
+            <div class="row">
+              <label>Levy (L):</label>
+              <select id="rotorL" aria-label="Wybór rotora lewego">
+                <option>I</option><option>II</option><option>III</option><option>IV</option><option>V</option>
+              </select>
+              <label>Środkowy (M):</label>
+              <select id="rotorM" aria-label="Wybór rotora środkowego">
+                <option>I</option><option>II</option><option selected>III</option><option>IV</option><option>V</option>
+              </select>
+              <label>Prawy (R):</label>
+              <select id="rotorR" aria-label="Wybór rotora prawego">
+                <option selected>I</option><option>II</option><option>III</option><option>IV</option><option>V</option>
+              </select>
+            </div>
+            <div class="row windows" aria-label="Pozycje okienek">
+              <div class="window"><label for="posL" class="muted">L</label>&nbsp;<select id="posL"></select></div>
+              <div class="window"><label for="posM" class="muted">M</label>&nbsp;<select id="posM"></select></div>
+              <div class="window"><label for="posR" class="muted">R</label>&nbsp;<select id="posR"></select></div>
+            </div>
+            <div class="row">
+              <button class="btn" id="randomize">Losowe ustawienia</button>
+              <button class="btn" id="resetPositions">Reset pozycji</button>
+              <button class="btn" id="clear">Wyczyść lampkę</button>
+            </div>
+            <div class="note">Model: Enigma I (3 wirniki, reflektor B). Opcjonalna łącznica: wpisz pary jak <kbd>AG CT RM</kbd>.</div>
+            <div class="row">
+              <label for="plugboard">Łącznica (plugboard):</label>
+              <input id="plugboard" type="text" inputmode="text" placeholder="np. AG CT RM" aria-label="Pary łącznicy" />
+            </div>
+          </div>
+
+          <div class="group">
+            <h3>Ślad (to co piszesz i co maszyna pokazuje)</h3>
+            <div class="trace" id="trace" aria-live="polite"><span class="muted">Wciśnij literę na klawiaturze poniżej lub użyj klawiatury komputera…</span></div>
+          </div>
+        </div>
+
+        <div class="row-spacer"></div>
+
+        <!-- Lampboard (górny rząd) -->
+        <div class="group" aria-label="Lampki – wynik">
+          <h3>Lampki (wynik szyfrowania)</h3>
+          <div class="lampboard" id="lampboard"></div>
+        </div>
+
+        <div class="row-spacer"></div>
+
+        <!-- Keyboard (dolne rzędy) w układzie QWERTZ -->
+        <div class="group" aria-label="Klawiatura">
+          <h3>Klawiatura</h3>
+          <div class="keyboard" id="keyboard"></div>
+          <div class="note">Obsługuje też fizyczną klawiaturę (litery A–Z). Spacje i znaki inne niż litery są ignorowane.</div>
+        </div>
+      </div>
+    </div>
+
+    <footer>
+      Zainspirowane wyglądem oryginalnej Enigmy: okienka wirników, lampki i klawiatura w układzie QWERTZ. <span class="muted">To uproszczona, edukacyjna emulacja.</span>
+    </footer>
+  </div>
+
+<script>
+// ==========================
+//  ENIGMA – LOGIKA MASZYNY
+// ==========================
+(function(){
+  const ABC = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  const alphaIdx = c => ABC.indexOf(c);
+  const idxChar = i => ABC[(i%26+26)%26];
+
+  // Definicje wirników (Enigma I) oraz pozycje zapadek (notches)
+  const ROTORS = {
+    I:   {w:"EKMFLGDQVZNTOWYHXUSPAIBRCJ", notch:"Q"},
+    II:  {w:"AJDKSIRUXBLHWTMCQGZNPYFVOE", notch:"E"},
+    III: {w:"BDFHJLCPRTXVZNYEIWGAKMUSQO", notch:"V"},
+    IV:  {w:"ESOVPZJAYQUIRHXLNFTGKDCMWB", notch:"J"},
+    V:   {w:"VZBRGITYUPSDNHLXAWMJQOFECK", notch:"Z"}
+  };
+  const REFLECTOR_B = "YRUHQSLDPXNGOKMIEBFZCWVJAT";
+
+  function makeRotor(type, pos){
+    const wiring = ROTORS[type].w.split("").map(ch=>alphaIdx(ch));
+    const inv = (function(){
+      const out = Array(26);
+      for(let i=0;i<26;i++){ out[wiring[i]] = i; }
+      return out;
+    })();
+    let position = pos; // 0..25; okienko
+    const notchIdx = alphaIdx(ROTORS[type].notch);
+
+    return {
+      get type(){return type;},
+      get position(){return position;},
+      set position(v){ position = (v%26+26)%26; },
+      atNotch(){ return position === notchIdx; },
+      step(){ position = (position + 1) % 26; },
+      forward(i){ // wejście od prawej do lewej
+        const shifted = (i + position + 26) % 26;
+        const wired = wiring[shifted];
+        return (wired - position + 26) % 26;
+      },
+      backward(i){ // powrót z lewej do prawej
+        const shifted = (i + position + 26) % 26;
+        const wired = inv[shifted];
+        return (wired - position + 26) % 26;
+      }
+    };
+  }
+
+  // Prosta łącznica (plugboard) – pary liter jak "AG CT RM".
+  function makePlugboard(pairsStr){
+    const map = new Map();
+    pairsStr.replace(/[^A-Z]/gi," ").toUpperCase().trim().split(/\s+/).forEach(p=>{
+      if(p && p.length===2){ const a=p[0], b=p[1]; if(a!==b){ map.set(a,b); map.set(b,a);} }
+    });
+    return {
+      swap(ch){ return map.get(ch) || ch; }
+    };
+  }
+
+  // Stan maszyny (3 wirniki i reflektor B)
+  const state = {
+    rotL: makeRotor('I', 0),
+    rotM: makeRotor('III', 0),
+    rotR: makeRotor('I', 0),
+    plug: makePlugboard("")
+  };
+
+  function setRotorFromSelect(side){
+    const sel = document.getElementById('rotor'+side);
+    const posSel = document.getElementById('pos'+side);
+    const type = sel.value;
+    const pos = alphaIdx(posSel.value);
+    state['rot'+side] = makeRotor(type, pos);
+  }
+
+  function refreshFromUI(){
+    ['L','M','R'].forEach(setRotorFromSelect);
+    state.plug = makePlugboard(document.getElementById('plugboard').value || "");
+  }
+
+  // Krok wirników (zjawisko double-step)
+  function stepRotors(){
+    const L = state.rotL, M = state.rotM, R = state.rotR;
+    const mAt = M.atNotch();
+    const rAt = R.atNotch();
+    if(mAt){ L.step(); M.step(); }
+    if(rAt){ M.step(); }
+    R.step();
+    updateWindowSelectors();
+  }
+
+  function reflect(i){
+    return alphaIdx(REFLECTOR_B[i]);
+  }
+
+  function encodeChar(ch){
+    if(!/[A-Z]/.test(ch)) return ch;
+    stepRotors();
+    // Łącznica
+    ch = state.plug.swap(ch);
+    let i = alphaIdx(ch);
+    // Do reflektora (R -> M -> L)
+    i = state.rotR.forward(i);
+    i = state.rotM.forward(i);
+    i = state.rotL.forward(i);
+    // Reflektor
+    i = reflect(i);
+    // Powrót (L -> M -> R)
+    i = state.rotL.backward(i);
+    i = state.rotM.backward(i);
+    i = state.rotR.backward(i);
+    let out = idxChar(i);
+    // Łącznica z powrotem
+    out = state.plug.swap(out);
+    return out;
+  }
+
+  // =====================
+  //  INTERFEJS UŻYTKOWY
+  // =====================
+
+  // Zapełnij selektory A..Z
+  function fillAZ(select){
+    ABC.split("").forEach((ch,idx)=>{
+      const opt=document.createElement('option'); opt.value=ch; opt.textContent=ch; if(idx===0) opt.selected=true; select.appendChild(opt);
+    });
+  }
+  ['posL','posM','posR'].forEach(id=> fillAZ(document.getElementById(id)));
+
+  // Lampboard i klawiatura w układzie QWERTZUIO / ASDFGHJK / PYXCVBNML
+  const rows = ["QWERTZUIO","ASDFGHJK","PYXCVBNML"]; // 26 liter
+  const lampboard = document.getElementById('lampboard');
+  const keyboard = document.getElementById('keyboard');
+
+  function buildGrid(container, rowStrs, isLamp){
+    rowStrs.forEach(row=>{
+      row.split("").forEach(ch=>{
+        const el = document.createElement('div');
+        el.className = isLamp ? 'lamp' : 'key';
+        el.dataset.letter = ch;
+        el.setAttribute('aria-label', (isLamp? 'Lampka ':'Klawisz ') + ch);
+        el.textContent = ch;
+        container.appendChild(el);
+      });
+      // dodaj puste miejsca do 9 kolumn
+      for(let i=row.length;i<9;i++){
+        const spacer=document.createElement('div');
+        spacer.style.visibility='hidden';
+        spacer.className = isLamp ? 'lamp' : 'key';
+        container.appendChild(spacer);
+      }
+    });
+  }
+  buildGrid(lampboard, rows, true);
+  buildGrid(keyboard, rows, false);
+
+  function setLamp(letter){
+    document.querySelectorAll('.lamp').forEach(l=>l.classList.remove('lit'));
+    const target = document.querySelector('.lamp[data-letter="'+letter+'"]');
+    if(target){ target.classList.add('lit'); }
+  }
+
+  function pressLetter(letter){
+    const upper = letter.toUpperCase();
+    if(!/[A-Z]/.test(upper)) return;
+    refreshFromUI();
+    const out = encodeChar(upper);
+    setLamp(out);
+    const keyEl = document.querySelector('.key[data-letter="'+upper+'"]');
+    if(keyEl){ keyEl.classList.add('down'); setTimeout(()=>keyEl.classList.remove('down'),120); }
+    const t = document.getElementById('trace');
+    t.innerHTML = `<div><span class="muted">Wejście:</span> ${upper} &nbsp;→&nbsp; <span class="muted">Wyjście (lampka):</span> <strong>${out}</strong></div>` + t.innerHTML;
+    // Utrzymuj niewielką długość logu i nie pozwól, by panel rósł (scroll)
+    while(t.childElementCount > 100){ t.removeChild(t.lastElementChild); }
+    t.scrollTop = 0; // zawsze pokazuj najnowszy wpis na górze
+  }
+
+  // Obsługa kliknięć na klawiaturze ekranowej
+  keyboard.addEventListener('click', e=>{
+    const k = e.target.closest('.key');
+    if(!k) return;
+    pressLetter(k.dataset.letter);
+  });
+
+  // Obsługa fizycznej klawiatury
+  window.addEventListener('keydown', e=>{
+    const k = e.key.toUpperCase();
+    if(k.length===1 && /[A-Z]/.test(k)){
+      e.preventDefault();
+      pressLetter(k);
+    }
+  }, {passive:false});
+
+  // Zmiana rotorów/pozycji
+  ['L','M','R'].forEach(side=>{
+    document.getElementById('rotor'+side).addEventListener('change', ()=>{
+      setRotorFromSelect(side);
+    });
+    document.getElementById('pos'+side).addEventListener('change', ()=>{
+      const sel=document.getElementById('pos'+side);
+      state['rot'+side].position = alphaIdx(sel.value);
+    });
+  });
+
+  function updateWindowSelectors(){
+    document.getElementById('posL').value = idxChar(state.rotL.position);
+    document.getElementById('posM').value = idxChar(state.rotM.position);
+    document.getElementById('posR').value = idxChar(state.rotR.position);
+  }
+
+  // Przyciski narzędziowe
+  document.getElementById('resetPositions').addEventListener('click', ()=>{
+    state.rotL.position = 0; state.rotM.position = 0; state.rotR.position = 0; updateWindowSelectors(); setLamp(null);
+    const t = document.getElementById('trace'); t.innerHTML='';
+  });
+  document.getElementById('clear').addEventListener('click', ()=>{
+    setLamp(null); document.getElementById('trace').innerHTML='';
+  });
+  document.getElementById('randomize').addEventListener('click', ()=>{
+    const picks = ['I','II','III','IV','V'];
+    const shuffle = arr => arr.sort(()=>Math.random()-0.5);
+    const [L,M,R] = shuffle(picks.slice()).slice(0,3);
+    document.getElementById('rotorL').value=L;
+    document.getElementById('rotorM').value=M;
+    document.getElementById('rotorR').value=R;
+    document.getElementById('posL').value = idxChar(Math.floor(Math.random()*26));
+    document.getElementById('posM').value = idxChar(Math.floor(Math.random()*26));
+    document.getElementById('posR').value = idxChar(Math.floor(Math.random()*26));
+    refreshFromUI();
+  });
+
+  // Inicjalizacja
+  refreshFromUI();
+  updateWindowSelectors();
+})();
+</script>
+</body>
+</html>
